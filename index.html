@@ -52,6 +52,18 @@ article time{color:var(--mute);font-size:.88rem}
 article p{margin:10px 0 0;max-width:64ch;white-space:pre-line}
 footer{color:var(--mute);font-size:.88rem;padding:10px 0 40px}
 @media (max-width:760px){.player{grid-template-columns:1fr;padding:20px;gap:22px}.art{max-width:300px}.grid{grid-template-columns:1fr}article.lead{grid-row:auto}.cl{grid-template-columns:1fr auto}.cl .why{grid-column:1/-1}}
+[hidden]{display:none!important}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.wxmini{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;color:var(--ink);text-decoration:none;font-weight:500;white-space:nowrap}
+.wxmini:hover{border-color:var(--panel)}
+section.wx{padding:20px 0 10px;scroll-margin-top:16px}
+section.wx>h2{font-size:2rem;margin-bottom:16px}
+.wxnow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 28px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:22px;margin-bottom:12px}
+.wxbig{font:800 3.2rem/1 "Bricolage Grotesque",sans-serif}
+.wxnow p{margin:0;color:var(--mute)}
+.wxdays{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+.wxday{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;text-align:center}
+.wxday b{display:block}.wxday .ic{font-size:1.8rem;margin:6px 0}.wxday small{color:var(--mute);display:block}
 </style>
 </head>
 <body>
@@ -64,6 +76,10 @@ var SITE = {
   copyright: "WWNT Media LLC",
   stream: "https://hopcast.bunnytub.com/WWNT",
   playerPage: "https://hopcast.bunnytub.com/player?stream=/WWNT",
+
+  // Weather (US only, from the National Weather Service). Fill in all three to turn it on.
+  // lat and lon are your town's coordinates, for example lat: 42.89, lon: -78.88
+  weather: { place: "Upper Sandusky, OH", lat: 40.827, lon: -83.281 },
 
   // The site tries to read the current song from your stream automatically.
   // If that doesn't work for your stream, it shows what you type below instead.
@@ -143,8 +159,8 @@ if(SITE.recent.length){rec.append('Earlier:');SITE.recent.forEach(function(r){re
 document.title=SITE.name+' '+SITE.freq;
 var hasC=SITE.closings.length>0;
 app.append(h('div',{class:'wrap'},
- h('header',{},h('h1',{},h('img',{class:'logo',src:LOGO_SRC,alt:SITE.name+' '+SITE.freq}))),
- h('main',{},hasC&&closings(),playerEl,rec,!hasC&&closings(),news()),
+ h('header',{},h('h1',{},h('img',{class:'logo',src:LOGO_SRC,alt:SITE.name+' '+SITE.freq})),h('a',{class:'wxmini',id:'wxmini',href:'#weather',hidden:''})),
+ h('main',{},hasC&&closings(),playerEl,rec,!hasC&&closings(),news(),h('section',{class:'wx',id:'weather',hidden:'','aria-live':'polite'})),
  h('footer',{},'© '+new Date().getFullYear()+' '+SITE.copyright)));
 sync();
 function remount(){var p=player();playerEl.replaceWith(p);playerEl=p;sync()}
@@ -196,6 +212,45 @@ function findArt(){
    else{var f=(j.data||[])[0];next('Deezer: no match ('+((j.data||[]).length)+' results'+(f?', first: '+f.title+' by '+(f.artist&&f.artist.name):'')+')')}},function(){next('Deezer blocked')})}
  ];
  (function go(i){if(i>=steps.length){dbg('build 7. Art: '+log.join('; '));return}steps[i](function(m){log.push(m);go(i+1)})})(0)}
+
+function wxIcon(t,day){t=(t||'').toLowerCase();
+ if(/thunder/.test(t))return '⛈️';if(/snow|flurr|blizzard|sleet|wintry|ice/.test(t))return '🌨️';
+ if(/rain|shower|drizzle/.test(t))return '🌧️';if(/fog|haze|smoke/.test(t))return '🌫️';
+ if(/partly/.test(t))return day?'⛅':'☁️';if(/mostly cloudy|cloudy|overcast/.test(t))return '☁️';
+ if(/mostly sunny|mostly clear/.test(t))return day?'🌤️':'🌙';if(/sunny|clear/.test(t))return day?'☀️':'🌙';
+ if(/wind/.test(t))return '💨';return '🌡️'}
+function wxGet(u){return fetch(u,{headers:{Accept:'application/geo+json'}}).then(function(r){if(!r.ok)throw 0;return r.json()})}
+function wxLoad(){
+ var W=SITE.weather||{};if(!(W.lat&&W.lon))return;
+ wxGet('https://api.weather.gov/points/'+W.lat+','+W.lon).then(function(pt){
+  var pr=pt.properties,rl=pr.relativeLocation&&pr.relativeLocation.properties;
+  var label=W.place||(rl?rl.city+', '+rl.state:'');
+  return Promise.all([wxGet(pr.forecast),wxGet(pr.forecastHourly)]).then(function(r){wxShow(r[0].properties.periods,r[1].properties.periods[0],label)})
+ }).catch(function(){})}
+function wxShow(ps,now,label){
+ var t=Math.round(now.temperature),ic=wxIcon(now.shortForecast,now.isDaytime);
+ var mini=document.getElementById('wxmini');mini.textContent=ic+' '+t+'°';
+ mini.setAttribute('aria-label','Weather: '+t+' degrees, '+now.shortForecast+'. Tap for the full forecast.');mini.hidden=false;
+ mini.onclick=function(e){e.preventDefault();document.getElementById('weather').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})};
+ var days=[];
+ ps.forEach(function(p){if(p.isDaytime){days.push({day:p,lo:null})}else{var l=days[days.length-1];if(l&&l.day&&l.lo==null)l.lo=p.temperature;else days.push({night:p,lo:p.temperature})}});
+ days=days.slice(0,5);
+ var sec=document.getElementById('weather');sec.textContent='';
+ var rh=now.relativeHumidity&&now.relativeHumidity.value;
+ sec.append(h('h2',{},'Weather'+(label?' in '+label:'')),
+  h('div',{class:'wxnow'},h('div',{class:'wxbig'},ic+' '+t+'°F'),
+   h('div',{},h('strong',{},now.shortForecast),h('p',{},'Wind '+(now.windDirection||'')+' '+now.windSpeed+(rh!=null?', humidity '+Math.round(rh)+'%':'')))));
+ var row=h('div',{class:'wxdays'});
+ days.forEach(function(d,i){var p=d.day||d.night,pop=p.probabilityOfPrecipitation&&p.probabilityOfPrecipitation.value;
+  row.append(h('div',{class:'wxday'},
+   h('b',{},i===0?(d.day?'Today':'Tonight'):new Date(p.startTime).toLocaleDateString(undefined,{weekday:'short'})),
+   h('div',{class:'ic'},wxIcon(p.shortForecast,!!d.day)),
+   d.day&&h('b',{},'High '+d.day.temperature+'°'),
+   d.lo!=null&&h('small',{},'Low '+d.lo+'°'),
+   h('small',{},p.shortForecast),
+   pop!=null&&h('small',{},pop+'% chance of precip')))});
+ sec.append(row,h('p',{class:'why'},'Forecast from the National Weather Service.'));sec.hidden=false}
+wxLoad();setInterval(wxLoad,900000);
 findArt();poll();setInterval(poll,20000);
 })();
 </script>
