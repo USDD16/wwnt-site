@@ -117,18 +117,31 @@ var app=document.getElementById('app'),audio=new Audio(),playing=false;
 function h(t,a){var e=document.createElement(t);a=a||{};for(var k in a){var v=a[k];if(k==='class')e.className=v;else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),v);else if(v!==false&&v!=null)e.setAttribute(k,v)}
 for(var i=2;i<arguments.length;i++){var c=arguments[i];if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(c))}return e}
 var PLAY='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',PAUSE='<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
-function sync(){var b=document.querySelector('.play');b.innerHTML=playing?PAUSE:PLAY;b.setAttribute('aria-label',playing?'Pause the stream':'Play the live stream');document.querySelector('.live').classList.toggle('on',playing)}
-function toggle(status){
- if(playing){audio.pause();audio.removeAttribute('src');audio.load();playing=false;sync();return}
- status.textContent='Connecting…';audio.src=SITE.stream;
- audio.play().then(function(){playing=true;status.textContent='';sync()}).catch(function(){playing=false;status.textContent='Playing through the station player instead. Press play in the box below.';if(!document.getElementById('hp')){status.after(h('iframe',{id:'hp',src:SITE.playerPage,allow:'autoplay',title:'Station player',style:'width:100%;height:150px;border:0;border-radius:8px;margin-top:12px;background:#fff'}))}sync()})}
+var connecting=false,curStatus=null;
+function sync(){var b=document.querySelector('.play');if(!b)return;b.innerHTML=playing?PAUSE:PLAY;b.setAttribute('aria-label',playing?'Pause the stream':'Play the live stream');document.querySelector('.live').classList.toggle('on',playing)}
+function setStatus(t){if(curStatus)curStatus.textContent=t}
+function dropBackup(){var f=document.getElementById('hp');if(f)f.remove()}
+function ms(st){if('mediaSession' in navigator)try{navigator.mediaSession.playbackState=st}catch(e){}}
+function stop(){connecting=false;playing=false;audio.pause();audio.removeAttribute('src');audio.load();setStatus('');sync();ms('paused')}
+function start(){
+ if(connecting||playing)return;
+ connecting=true;setStatus('Connecting…');audio.src=SITE.stream;
+ audio.play().then(function(){connecting=false;playing=true;setStatus('');dropBackup();sync();ms('playing')}).catch(function(e){
+  connecting=false;playing=false;sync();ms('paused');
+  if(e&&e.name==='AbortError')return;
+  setStatus('Playing through the station player instead. Press play in the box below.');
+  if(!document.getElementById('hp')&&curStatus)curStatus.after(h('iframe',{id:'hp',src:SITE.playerPage,allow:'autoplay',title:'Station player',style:'width:100%;height:150px;border:0;border-radius:8px;margin-top:12px;background:#fff'}))})}
+function toggle(){if(playing||connecting)stop();else start()}
+audio.addEventListener('playing',function(){connecting=false;playing=true;dropBackup();setStatus('');sync();ms('playing')});
+audio.addEventListener('pause',function(){if(playing)stop()});
+if('mediaSession' in navigator)try{var M=navigator.mediaSession;M.setActionHandler('play',start);M.setActionHandler('pause',stop);M.setActionHandler('stop',stop);M.setActionHandler('seekbackward',null);M.setActionHandler('seekforward',null)}catch(e){}
 function player(){
- var n=SITE.nowPlaying,q=encodeURIComponent((n.artist+' '+n.title).trim()),status=h('p',{class:'note','aria-live':'polite'});
+ var n=SITE.nowPlaying,q=encodeURIComponent((n.artist+' '+n.title).trim()),status=h('p',{class:'note','aria-live':'polite'});curStatus=status;
  var a=h('div',{class:'art'+(n.art?'':' isLogo'),role:'img','aria-label':n.art?'Album art':'Station logo'});
  var img=h('img',{src:n.art||LOGO_SRC,alt:''});
  img.addEventListener('error',function(){if(img.getAttribute('src')!==LOGO_SRC){img.src=LOGO_SRC;a.classList.add('isLogo')}});
  a.append(img);
- var play=h('button',{class:'play',type:'button',onclick:function(){toggle(status)}});
+ var play=h('button',{class:'play',type:'button',onclick:toggle});
  var vol=h('input',{type:'range',min:0,max:1,step:.05,value:1,'aria-label':'Volume',oninput:function(e){audio.volume=+e.target.value}});
  if('mediaSession' in navigator&&n.title)try{navigator.mediaSession.metadata=new MediaMetadata({title:n.title,artist:n.artist,album:n.album||'',artwork:n.art?[{src:n.art,sizes:'600x600'}]:[{src:LOGO_SRC,sizes:'428x197',type:'image/png'}]})}catch(e){}
  return h('div',{class:'player'},a,h('div',{},
