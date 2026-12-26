@@ -114,7 +114,7 @@ function player(){
  a.append(img);
  var play=h('button',{class:'play',type:'button',onclick:function(){toggle(status)}});
  var vol=h('input',{type:'range',min:0,max:1,step:.05,value:1,'aria-label':'Volume',oninput:function(e){audio.volume=+e.target.value}});
- if('mediaSession' in navigator&&n.title)try{navigator.mediaSession.metadata=new MediaMetadata({title:n.title,artist:n.artist,album:n.album||''})}catch(e){}
+ if('mediaSession' in navigator&&n.title)try{navigator.mediaSession.metadata=new MediaMetadata({title:n.title,artist:n.artist,album:n.album||'',artwork:n.art?[{src:n.art,sizes:'600x600'}]:[{src:LOGO_SRC,sizes:'428x197',type:'image/png'}]})}catch(e){}
  return h('div',{class:'player'},a,h('div',{},
   h('span',{class:'live'},h('span',{class:'dot'}),'On air now'),
   h('h2',{class:'track'},n.title||'Live radio'),
